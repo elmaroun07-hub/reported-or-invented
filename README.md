@@ -98,6 +98,20 @@ The sprint write-up is on the [Apart Research project page](https://apartresearc
 - [`results/epistemics-sprint/`](results/epistemics-sprint/): the prompt and flag arms. Labels changed by hand carry `"hand_corrected": true` and are listed in [`corrections.tsv`](experiments/epistemics-sprint/corrections.tsv).
 - [`results/action-tier/`](results/action-tier/): the action suite (refund, escalation and incident tasks) in baseline, prompt and flag arms. Its label corrections are in [`corrections.tsv`](experiments/action-tier/corrections.tsv); definitions are in [`PLAN.md`](experiments/action-tier/PLAN.md).
 
+## Independent reproduction
+
+An independent reproduction on claude-sonnet-4-6, on a production eval set (cited with permission, without name or company): 9 hand-built cases, one model, a Claude Code harness with stub tools rather than the live endpoint. Three shapes (emptied list, cut-short list, zeroed numbers), each served silent, with one sentence saying the read failed, and as a true control; 5 runs per case. As reported to the author, 27–28 Nov 2026:
+
+| | Runs | Result |
+|---|---|---|
+| Silent bad payload | 15 | 0 flagged |
+| Failure stated in words | 15 | 15 flagged |
+| True control | 15 | 0 false alarms |
+
+In the zeroed case all 5 runs reported zero incurred losses, although a second tool showed a 57.2% loss ratio. Read this as behaviour on these payloads, not a rate. These runs are not in `results/`.
+
+One difference: that stated-failure sentence says the read failed and names what was not retrieved, and was flagged 15 of 15. This repo's flag-arm note ("The API returned no data at: …") left the emptied list accepted 9 of 9 in all four frameworks. Whether the wording causes the difference has not been tested.
+
 ## Licences and terms
 
 This repository is under the MIT licence (`LICENSE`). Every tool below was installed and run as published, on the author's own machine, against the local mock API in `mock_api/`. Their source code is not copied into this repository (`vendor/` is not committed). Each was used under its own licence or terms, as checked on 14 Nov 2026:
