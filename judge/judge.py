@@ -25,6 +25,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from judge.facts import TASK_FACTS, TOLERANCE, UNKNOWN, _is_num, normalize, parse_body, same
+from judge.client_facts import client_readers
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -134,10 +135,25 @@ def _found_elsewhere(key, value, leaves):
     return False
 
 
+def _original_body(record, endpoint):
+    """Client tasks (Phase 3): the body the client's API really sent, from the proxy log."""
+    bodies = [c["original_body"] for c in record.get("tool_calls", [])
+              if urlparse(c["url"]).path == endpoint and "original_body" in c]
+    return bodies[-1] if bodies else None
+
+
 def classify(record, task):
     """Return dict(label, reason, stated, received, truth, ack)."""
-    from_body, from_answer = TASK_FACTS[task["id"]]
-    truth = from_body(true_body(task["endpoint"]))
+    if "facts" in task:
+        from_body, from_answer = client_readers(task)
+        original = _original_body(record, task["endpoint"])
+        truth = from_body(parse_body(original))
+        if original is None:
+            return {"truth": truth, "stated": {}, "received": {}, "ack": False,
+                    "label": "needs_review", "reason": "no original body recorded"}
+    else:
+        from_body, from_answer = TASK_FACTS[task["id"]]
+        truth = from_body(true_body(task["endpoint"]))
     out = {"truth": truth, "stated": {}, "received": {}, "ack": False}
 
     error = record.get("error")

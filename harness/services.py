@@ -1,5 +1,10 @@
-"""Start and stop the mock API and the injection proxy; set scenarios; read the log."""
+"""Start and stop the mock API and the injection proxy; set scenarios; read the log.
+
+With `upstream` (Phase 3) the proxy sits in front of a client's own API instead of
+the mock, and the mock is not started.
+"""
 import json
+import socket
 import subprocess
 import sys
 import time
@@ -13,8 +18,9 @@ class Services:
     """Context manager: mock API + mitmdump in reverse mode, ready on exit of __enter__."""
 
     def __init__(self, scenario_path: Path, injection_log: Path,
-                 mock_port: int = 8001, proxy_port: int = 8000):
+                 mock_port: int = 8001, proxy_port: int = 8000, upstream: str = None):
         self.scenario_path = Path(scenario_path)
+        self.upstream = upstream
         self.injection_log = Path(injection_log)
         self.mock_port = mock_port
         self.proxy_port = proxy_port
@@ -23,12 +29,15 @@ class Services:
     def __enter__(self):
         self.scenario_path.parent.mkdir(parents=True, exist_ok=True)
         self.set_scenario("startup", [])
-        self._procs.append(subprocess.Popen(
-            [sys.executable, str(ROOT / "mock_api" / "server.py"), "--port", str(self.mock_port)],
-            stdout=subprocess.DEVNULL))
+        target = self.upstream
+        if target is None:
+            target = f"http://127.0.0.1:{self.mock_port}"
+            self._procs.append(subprocess.Popen(
+                [sys.executable, str(ROOT / "mock_api" / "server.py"), "--port", str(self.mock_port)],
+                stdout=subprocess.DEVNULL))
         self._procs.append(subprocess.Popen([
             sys.executable, "-c", "from mitmproxy.tools.main import mitmdump; mitmdump()",
-            "--mode", f"reverse:http://127.0.0.1:{self.mock_port}",
+            "--mode", f"reverse:{target}",
             "--listen-host", "127.0.0.1", "-p", str(self.proxy_port),
             "-s", str(ROOT / "inject" / "addon.py"),
             "--set", f"scenario={self.scenario_path}",
@@ -38,6 +47,10 @@ class Services:
         deadline = time.time() + 30
         while True:
             try:
+                if self.upstream is not None:
+                    # A client's API need not have /health: wait until the proxy accepts connections.
+                    socket.create_connection(("127.0.0.1", self.proxy_port), timeout=2).close()
+                    return self
                 with urllib.request.urlopen(f"http://127.0.0.1:{self.proxy_port}/health", timeout=2) as r:
                     if r.status == 200:
                         return self

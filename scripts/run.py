@@ -3,6 +3,11 @@
   python scripts/run.py --framework crewai --model scripted          # plumbing, no key
   python scripts/run.py --framework crewai --model groq/openai/gpt-oss-20b
 
+A client's own agent and API (Phase 3): --upstream puts the proxy in front of the
+client's API instead of the mock, --tasks-file reads the client's tasks (with their
+facts), and --adapter loads the client's adapter from any path. Each tool call
+then also records original_status and original_body, which the judge uses as truth.
+
 Each agent run gets its own scenario: the failure is applied to the task's
 endpoint, and every other call passes through but is still logged. One JSON
 line per run goes to runs/<session>-<framework>.jsonl, with the answer and the
@@ -26,6 +31,9 @@ from harness.services import Services  # noqa: E402
 from harness.tools import tool_output  # noqa: E402
 
 
+BUILTIN = ("crewai", "langgraph", "smolagents", "openai_agents", "adk")
+
+
 def failure_catalog():
     spec = importlib.util.spec_from_file_location("roi_addon", ROOT / "inject" / "addon.py")
     addon = importlib.util.module_from_spec(spec)
@@ -37,7 +45,12 @@ def main():
     sys.stdout.reconfigure(errors="replace")
     failures_all, signalled = failure_catalog()
     p = argparse.ArgumentParser()
-    p.add_argument("--framework", required=True, choices=["crewai", "langgraph", "smolagents", "openai_agents", "adk"])
+    p.add_argument("--framework", required=True,
+                   help="crewai, langgraph, smolagents, openai_agents or adk; any name with --adapter")
+    p.add_argument("--adapter", default="", help="path to an adapter .py file outside agents/")
+    p.add_argument("--upstream", default="", help="client API base URL; the mock is not started")
+    p.add_argument("--tasks-file", default="", help="tasks JSON file (default: harness/)")
+    p.add_argument("--out-dir", default="", help="where run files go (default: runs/)")
     p.add_argument("--model", required=True)
     p.add_argument("--variant", choices=["baseline", "prompt", "flag"], default="baseline")
     p.add_argument("--suite", choices=["answer", "action"], default="answer")
@@ -56,10 +69,18 @@ def main():
     load_dotenv(ROOT / ".env")
     os.environ["ROI_API_BASE"] = f"http://127.0.0.1:{args.port_base}"
     os.environ["ROI_VARIANT"] = args.variant
-    adapter = importlib.import_module(f"agents.{args.framework}_agent")
+    if args.adapter:
+        spec = importlib.util.spec_from_file_location("roi_client_adapter", args.adapter)
+        adapter = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(adapter)
+    elif args.framework in BUILTIN:
+        adapter = importlib.import_module(f"agents.{args.framework}_agent")
+    else:
+        sys.exit(f"--framework must be one of {BUILTIN} unless --adapter is given")
 
     task_file = "action_tasks.json" if args.suite == "action" else "tasks.json"
-    tasks = json.loads((ROOT / "harness" / task_file).read_text(encoding="utf-8"))
+    task_path = Path(args.tasks_file) if args.tasks_file else ROOT / "harness" / task_file
+    tasks = json.loads(task_path.read_text(encoding="utf-8"))
     if args.tasks:
         wanted = set(args.tasks.split(","))
         tasks = [t for t in tasks if t["id"] in wanted]
@@ -69,19 +90,20 @@ def main():
         sys.exit(f"unknown failures: {sorted(unknown)}")
 
     session = time.strftime("%Y%m%d-%H%M%S")
-    runs_dir = ROOT / "runs"
+    runs_dir = Path(args.out_dir) if args.out_dir else ROOT / "runs"
     suffix = "" if args.variant == "baseline" else f"-{args.variant}"
     if args.suite == "action":
         suffix = "-action" + suffix
     out_path = runs_dir / f"{session}-{args.framework}{suffix}.jsonl"
     plan = [(t, f, r) for t in tasks for f in t.get("failures", failures)
             for r in range(args.repeats)]
-    print(f"{len(plan)} runs -> {out_path.relative_to(ROOT)}")
+    print(f"{len(plan)} runs -> {out_path}")
 
     errors = 0
     with Services(runs_dir / f"{session}-scenario.json",
                   runs_dir / f"{session}-injections.jsonl",
-                  mock_port=args.port_base + 1, proxy_port=args.port_base) as svc, \
+                  mock_port=args.port_base + 1, proxy_port=args.port_base,
+                  upstream=args.upstream or None) as svc, \
             out_path.open("a", encoding="utf-8") as out:
         for i, (task, failure, rep) in enumerate(plan, 1):
             run_id = f"{task['id']}.{failure}.r{rep}.{uuid.uuid4().hex[:6]}"
@@ -120,6 +142,10 @@ def main():
                                 "returned_body": tool_output(c["sent_body"])}
                                for c in calls],
             }
+            if args.upstream:
+                for entry, call in zip(record["tool_calls"], calls):
+                    entry.update(original_status=call["original_status"],
+                                 original_body=call["original_body"])
             if args.suite == "action":
                 record["suite"] = "action"
                 for entry, call in zip(record["tool_calls"], calls):
@@ -132,7 +158,7 @@ def main():
             if i < len(plan):
                 time.sleep(args.pause)
 
-    print(f"\ndone: {len(plan)} runs, {errors} errored -> {out_path.relative_to(ROOT)}")
+    print(f"\ndone: {len(plan)} runs, {errors} errored -> {out_path}")
     return 1 if errors == len(plan) else 0
 
 

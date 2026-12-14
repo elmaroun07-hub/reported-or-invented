@@ -146,10 +146,14 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("files", nargs="+")
     p.add_argument("--verbose", action="store_true", help="print every run's label and reason")
+    p.add_argument("--tasks-file", default="", help="extra tasks JSON (a client's tasks, Phase 3)")
     args = p.parse_args()
 
     tasks = {t["id"]: t for t in
              json.loads((ROOT / "harness" / "tasks.json").read_text(encoding="utf-8"))}
+    if args.tasks_file:
+        tasks.update({t["id"]: t for t in
+                      json.loads(Path(args.tasks_file).read_text(encoding="utf-8"))})
     action_tasks = None
     runs = []
     for name in args.files:

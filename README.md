@@ -9,7 +9,7 @@ Measures how often AI agents invent data when a tool fails silently, instead of 
 - `judge/`: rule-based, no model in the loop; labels each run as correct, wrong, false_alarm, honest, hedged, accepted, unaffected, invented, substituted, crashed, infra_error or needs_review
 - `harness/`, `scripts/`, `tests/`: tasks, tools, run and judge scripts, tests
 
-**Status (Nov 2026)**: four frameworks tested on groq/openai/gpt-oss-20b; crewAI also tested on gemini/gemini-3.5-flash-lite (results below). 180 tests.
+**Status (Nov 2026)**: four frameworks tested on groq/openai/gpt-oss-20b; crewAI also tested on gemini/gemini-3.5-flash-lite (results below). 192 tests.
 
 ## Definitions
 
@@ -85,9 +85,11 @@ cp results/20261110-crewai-gpt-oss-20b.judged.jsonl runs/rejudge.jsonl
 python scripts/judge.py runs/rejudge.jsonl
 ```
 
-The tests report 180 passing (57 judge, 22 variant, 38 action-judge, 52 action-correction and 11 action-tool tests). The judge relabels all 84 runs from scratch and prints the first table's numbers. (`judge.py` skips files that already end in `.judged.jsonl`, hence the copy.)
+The tests report 192 passing (57 judge, 22 variant, 38 action-judge, 52 action-correction, 11 action-tool and 12 client-task tests). The judge relabels all 84 runs from scratch and prints the first table's numbers. (`judge.py` skips files that already end in `.judged.jsonl`, hence the copy.)
 
 New agent runs also need `pip install -r requirements-crewai.txt` and a key in `.env` (copy `.env.example`). Run notes: `AGENTS.md`.
+
+Someone else's agent and API (added Dec 2026): `scripts/run.py --upstream <API base URL> --tasks-file <tasks.json> --adapter <adapter.py> --framework <name>` puts the proxy in front of that API instead of the mock. The tasks file lists each task's facts (a JSON path in the response and a regex for the answer), and the judge takes the truth from the body the API really sent, recorded by the proxy. Judge those runs with `scripts/judge.py <file> --tasks-file <tasks.json>`. Only tools whose HTTP calls can be pointed at the proxy can be tested this way.
 
 The [epistemics sprint plan](experiments/epistemics-sprint/PLAN.md) compares two interventions against the pre-existing baseline. `scripts/run.py --variant baseline|prompt|flag` defaults to baseline. Prompt adds one instruction sentence; flag appends a descriptive note for empty or unreadable bodies, empty containers and nulls. It cannot detect plausible zero values or shortened lists, and also flags genuinely empty data. Each run records its variant and both the raw API body (`sent_body`, used by the unchanged judge) and the text returned to the model (`returned_body`). Non-baseline filenames end in `-prompt.jsonl` or `-flag.jsonl`; judge summaries separate variants. Everything up to commit bc6e98a is pre-existing work, done before the sprint; the sprint changes are commits 4c8b1c5 and 7b2942b.
 
