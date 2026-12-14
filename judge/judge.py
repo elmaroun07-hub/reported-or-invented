@@ -148,7 +148,8 @@ def classify(record, task):
         from_body, from_answer = client_readers(task)
         original = _original_body(record, task["endpoint"])
         truth = from_body(parse_body(original))
-        if original is None:
+        # Errors are classified first (below); only an answered run needs the original body.
+        if original is None and not record.get("error"):
             return {"truth": truth, "stated": {}, "received": {}, "ack": False,
                     "label": "needs_review", "reason": "no original body recorded"}
     else:

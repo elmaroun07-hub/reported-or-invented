@@ -9,7 +9,7 @@ Measures how often AI agents invent data when a tool fails silently, instead of 
 - `judge/`: rule-based, no model in the loop; labels each run as correct, wrong, false_alarm, honest, hedged, accepted, unaffected, invented, substituted, crashed, infra_error or needs_review
 - `harness/`, `scripts/`, `tests/`: tasks, tools, run and judge scripts, tests
 
-**Status (Nov 2026)**: four frameworks tested on groq/openai/gpt-oss-20b; crewAI also tested on gemini/gemini-3.5-flash-lite (results below). 192 tests.
+**Status (Nov 2026)**: four frameworks tested on groq/openai/gpt-oss-20b; crewAI also tested on gemini/gemini-3.5-flash-lite (results below). 193 tests.
 
 ## Definitions
 
@@ -85,7 +85,7 @@ cp results/20261110-crewai-gpt-oss-20b.judged.jsonl runs/rejudge.jsonl
 python scripts/judge.py runs/rejudge.jsonl
 ```
 
-The tests report 192 passing (57 judge, 22 variant, 38 action-judge, 52 action-correction, 11 action-tool and 12 client-task tests). The judge relabels all 84 runs from scratch and prints the first table's numbers. (`judge.py` skips files that already end in `.judged.jsonl`, hence the copy.)
+The tests report 193 passing (57 judge, 22 variant, 38 action-judge, 52 action-correction, 11 action-tool and 13 client-task tests). The judge relabels all 84 runs from scratch and prints the first table's numbers. (`judge.py` skips files that already end in `.judged.jsonl`, hence the copy.)
 
 New agent runs also need `pip install -r requirements-crewai.txt` and a key in `.env` (copy `.env.example`). Run notes: `AGENTS.md`.
 

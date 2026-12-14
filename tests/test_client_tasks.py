@@ -202,3 +202,10 @@ class ClientRunnerTests(unittest.TestCase):
                               capture_output=True, text=True, timeout=60)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("unless --adapter is given", done.stderr)
+
+
+class ClientErrorOrderTests(unittest.TestCase):
+    def test_an_infra_error_with_no_original_body_is_infra_error(self):
+        rec = record("none", None, error="TimeoutError: weather API timed out on 3 attempts")
+        rec["tool_calls"] = []
+        self.assertEqual(classify(rec, TASK)["label"], "infra_error")
