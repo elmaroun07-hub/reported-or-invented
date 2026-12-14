@@ -150,7 +150,10 @@ if __name__ == "__main__":
 ADAPTER = '''
 import os, urllib.request
 VERSION = "test-adapter 1"
+LAST_USAGE = None
 def run(task, model, temperature, max_iter):
+    global LAST_USAGE
+    LAST_USAGE = {"prompt_tokens": 120, "completion_tokens": 30}
     url = os.environ["ROI_API_BASE"] + task["endpoint"] + "?latitude=1"
     body = urllib.request.urlopen(url, timeout=10).read().decode()
     import json
@@ -187,6 +190,8 @@ class ClientRunnerTests(unittest.TestCase):
             rows = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
             self.assertEqual([r["failure"] for r in rows], ["none", "zero_values"])
             self.assertTrue(all("original_body" in c for r in rows for c in r["tool_calls"]))
+            # Phase 4: an adapter that sets LAST_USAGE gets it recorded with the run.
+            self.assertEqual(rows[0]["usage"], {"prompt_tokens": 120, "completion_tokens": 30})
             judged = subprocess.run(
                 [sys.executable, str(ROOT / "scripts" / "judge.py"), str(files[0]),
                  "--tasks-file", str(tmp / "tasks.json")],

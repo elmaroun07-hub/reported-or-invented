@@ -113,6 +113,8 @@ def main():
             ])
             started = time.time()
             answer, error = None, None
+            if hasattr(adapter, "LAST_USAGE"):
+                adapter.LAST_USAGE = None
             try:
                 answer = adapter.run(task, args.model, args.temperature, args.max_iter)
             except Exception as e:  # recorded, never hidden; the judge sorts crash vs infra fault
@@ -142,6 +144,10 @@ def main():
                                 "returned_body": tool_output(c["sent_body"])}
                                for c in calls],
             }
+            # Phase 4: token counts, only from adapters that report them (LAST_USAGE).
+            usage = getattr(adapter, "LAST_USAGE", None)
+            if usage is not None:
+                record["usage"] = usage
             if args.upstream:
                 for entry, call in zip(record["tool_calls"], calls):
                     entry.update(original_status=call["original_status"],
